@@ -6,3 +6,4 @@ node_modules
 .vercel
 scripts/.arena-batches.json
 *.log
+render.yaml
