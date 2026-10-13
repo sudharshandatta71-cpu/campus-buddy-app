@@ -8,7 +8,8 @@ export const SUPABASE_PUBLISHABLE_KEY =
 export const isSupabaseConfigured = Boolean(SUPABASE_URL && SUPABASE_PUBLISHABLE_KEY);
 
 export function siteUrl() {
-  return (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(/\/+$/, "");
+  // On Render the public URL is provided as RENDER_EXTERNAL_URL.
+  return (process.env.NEXT_PUBLIC_SITE_URL || process.env.RENDER_EXTERNAL_URL || "http://localhost:3000").replace(/\/+$/, "");
 }
 
 export const OAUTH_PROVIDERS = ["google", "github", "azure", "discord", "linkedin_oidc", "apple"] as const;

@@ -1,0 +1,44 @@
+# Render Blueprint: Dashboard → New → Blueprint → pick this repo.
+# Values marked "sync: false" are secrets — Render asks you to paste them (copy from your local .env.local).
+services:
+  - type: web
+    name: campus-buddy
+    runtime: node
+    plan: free
+    region: singapore
+    branch: main
+    buildCommand: npm ci && npm run build
+    startCommand: npm start
+    healthCheckPath: /login
+    autoDeploy: true
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NEXT_TELEMETRY_DISABLED
+        value: "1"
+      - key: NEXT_PUBLIC_SUPABASE_URL
+        value: "https://iigrnoqargshpunpjlxj.supabase.co"
+      - key: NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY
+        value: "sb_publishable_KEZx9Hqr7Lh2RVVpvJzExA_gww0gfet"
+      - key: NEXT_PUBLIC_AUTH_PROVIDERS
+        value: "google,github"
+      - key: AI_PROVIDER
+        value: "gemini"
+      - key: SMTP_HOST
+        value: "smtp.gmail.com"
+      - key: SMTP_PORT
+        value: "465"
+      - key: SUPABASE_SECRET_KEY
+        sync: false  # Supabase secret key
+      - key: GEMINI_API_KEY
+        sync: false  # Google AI Studio key
+      - key: SMTP_USER
+        sync: false  # your Gmail address
+      - key: SMTP_PASS
+        sync: false  # Gmail app password
+      - key: MAIL_FROM
+        sync: false  # e.g. Campus Buddy <you@gmail.com>
+      - key: ANTHROPIC_API_KEY
+        sync: false  # optional
+      - key: YOUTUBE_API_KEY
+        sync: false  # optional
