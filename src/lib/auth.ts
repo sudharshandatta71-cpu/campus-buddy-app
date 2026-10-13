@@ -1,4 +1,5 @@
 import "server-only";
+import { after } from "next/server";
 import { cache } from "react";
 import { redirect } from "next/navigation";
 import type { User } from "@supabase/supabase-js";
@@ -34,6 +35,7 @@ export type SessionUser = {
   id: string;
   email: string;
   user_metadata: Record<string, unknown>;
+  app_metadata: Record<string, unknown>;
 };
 
 /**
@@ -49,6 +51,7 @@ export const getSessionUser = cache(async (): Promise<SessionUser | null> => {
     id: claims.sub,
     email: (claims.email as string | undefined) ?? "",
     user_metadata: (claims.user_metadata as Record<string, unknown> | undefined) ?? {},
+    app_metadata: (claims.app_metadata as Record<string, unknown> | undefined) ?? {},
   };
 });
 
@@ -67,7 +70,21 @@ export const getProfile = cache(async (): Promise<Profile | null> => {
     .select("id, account_id, email, full_name, avatar_url, auth_provider, account_email_sent_at, created_at")
     .eq("id", user.id)
     .maybeSingle<Profile>();
-  return data;
+  if (data) return data;
+
+  // No profile yet (should never happen — the database creates it with the account): create it now
+  // so every account, however it signed up, gets its unique Account ID.
+  const { ensureAccountProfile, deliverAccountIdEmail } = await import("@/lib/account");
+  const created = await ensureAccountProfile(user);
+  if (!created) return null;
+  after(() => deliverAccountIdEmail(user.id, "welcome"));
+  const { createAdminClient } = await import("@/lib/supabase/admin");
+  const { data: fresh } = await createAdminClient()
+    .from("profiles")
+    .select("id, account_id, email, full_name, avatar_url, auth_provider, account_email_sent_at, created_at")
+    .eq("id", user.id)
+    .maybeSingle<Profile>();
+  return fresh;
 });
 
 /** Lightweight identity check for API routes (verifies the JWT, no extra round trip with asymmetric keys). */

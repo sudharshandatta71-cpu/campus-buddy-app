@@ -17,6 +17,68 @@ export function normaliseAccountId(input: string) {
   return ACCOUNT_ID_PATTERN.test(id) ? id : null;
 }
 
+const ALPHABET = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"; // Crockford Base32, same as the database generator
+
+/** A new random Account ID (80 bits), in the same format the database trigger produces. */
+export function generateAccountId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  const chars = [...bytes].map((b) => ALPHABET[b % 32]).join("");
+  return `CB-${chars.slice(0, 4)}-${chars.slice(4, 8)}-${chars.slice(8, 12)}-${chars.slice(12)}`;
+}
+
+type NewUser = {
+  id: string;
+  email?: string | null;
+  user_metadata?: Record<string, unknown> | null;
+  app_metadata?: Record<string, unknown> | null;
+};
+
+/**
+ * Safety net: every account must have a profile with a unique Account ID. The database trigger creates
+ * it when the account is created (email, Google or GitHub); if that ever didn't happen, create it now.
+ * Returns the Account ID, or null if it couldn't be created.
+ */
+export async function ensureAccountProfile(user: NewUser): Promise<string | null> {
+  let admin: ReturnType<typeof createAdminClient>;
+  try {
+    admin = createAdminClient();
+  } catch {
+    return null;
+  }
+  const { data: existing } = await admin.from("profiles").select("account_id").eq("id", user.id).maybeSingle();
+  if (existing?.account_id) return existing.account_id as string;
+
+  const meta = user.user_metadata ?? {};
+  const name =
+    [meta.full_name, meta.name, meta.user_name].find((v): v is string => typeof v === "string" && v.trim() !== "") ??
+    (user.email ?? "").split("@")[0];
+  const provider = typeof user.app_metadata?.provider === "string" ? (user.app_metadata.provider as string) : "email";
+
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const accountId = generateAccountId();
+    const { error } = await admin.from("profiles").insert({
+      id: user.id,
+      account_id: accountId,
+      email: user.email ?? null,
+      full_name: name || null,
+      avatar_url: typeof meta.avatar_url === "string" ? meta.avatar_url : null,
+      auth_provider: provider,
+    });
+    if (!error) {
+      console.warn("[account] created missing profile for", user.id);
+      return accountId;
+    }
+    // 23505 = unique violation: either the ID collided (try another) or the profile appeared meanwhile.
+    const { data: now } = await admin.from("profiles").select("account_id").eq("id", user.id).maybeSingle();
+    if (now?.account_id) return now.account_id as string;
+    if (error.code !== "23505") {
+      console.error("[account] could not create profile:", error.message);
+      return null;
+    }
+  }
+  return null;
+}
+
 type ProfileRow = {
   account_id: string;
   email: string | null;

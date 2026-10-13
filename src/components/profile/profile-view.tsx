@@ -70,7 +70,7 @@ function Card({ title, icon: Icon, children, className }: { title: string; icon:
 }
 
 function AccountIdCard({ accountId, email }: { accountId: string | null; email: string }) {
-  const [revealed, setRevealed] = useState(false);
+  const [revealed, setRevealed] = useState(true);
   const [copied, setCopied] = useState(false);
   const [pending, startTransition] = useTransition();
   const toast = useToast();

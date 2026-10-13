@@ -9,6 +9,7 @@ import { Logo } from "@/components/brand/logo";
 import { Aurora } from "@/components/fx/aurora";
 import { FEATURES, FEATURE_GROUPS } from "@/components/app/features";
 import { Avatar } from "@/components/app/avatar";
+import { CopyAccountId } from "@/components/app/copy-account-id";
 import { signOut } from "@/app/auth/actions";
 import { GlobalHistorySearch } from "@/components/history/history-panel";
 import { cn } from "@/lib/utils";
@@ -117,11 +118,15 @@ function SidebarContent({ user, onNavigate, onSearch }: { user: ShellUser; onNav
               <Avatar name={user.name} src={user.avatarUrl} className="size-10 ring-2 ring-gold-300/40" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13.5px] font-semibold text-beige-50">{user.name}</span>
-                <span className="block truncate font-mono text-[10.5px] text-beige-300/60">
-                  {user.accountId ? `${user.accountId.slice(0, 8)}••••` : user.email}
+                <span className="block truncate font-mono text-[10px] tracking-tight text-gold-300/85" title="Your Account ID">
+                  {user.accountId ?? user.email}
                 </span>
               </span>
-              <UserRound className="size-4 text-beige-300/50" />
+              {user.accountId ? (
+                <CopyAccountId accountId={user.accountId} className="size-7 text-beige-300/60 hover:bg-white/10 hover:text-beige-50" />
+              ) : (
+                <UserRound className="size-4 text-beige-300/50" />
+              )}
             </Link>
             <form action={signOut} className="mt-1.5">
               <button

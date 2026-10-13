@@ -13,6 +13,7 @@ import { Aurora, GridPattern } from "@/components/fx/aurora";
 import { SpotlightCard } from "@/components/fx/spotlight-card";
 import { useToast } from "@/components/ui/toast";
 import { greeting } from "@/lib/utils";
+import { CopyAccountId } from "@/components/app/copy-account-id";
 import { useIsClient } from "@/lib/hooks";
 
 const TIPS = [
@@ -82,11 +83,15 @@ export function Dashboard({
 
   useEffect(() => {
     if (welcome) {
-      toast({ kind: "success", title: "Welcome to Campus Buddy!", description: "Your Account ID has been emailed to you." });
+      toast({
+        kind: "success",
+        title: "Welcome to Campus Buddy!",
+        description: accountId ? `Your unique Account ID is ${accountId} — we've emailed it to you too.` : "Your Account ID has been emailed to you.",
+      });
     }
     if (passwordUpdated) toast({ kind: "success", title: "Password updated", description: "Use your new password next time." });
     if (welcome || passwordUpdated) router.replace("/dashboard");
-  }, [welcome, passwordUpdated, toast, router]);
+  }, [welcome, passwordUpdated, toast, router, accountId]);
 
   function ask(e: React.FormEvent) {
     e.preventDefault();
@@ -250,9 +255,11 @@ export function Dashboard({
           <div className="flex items-center gap-2 text-[12px] font-bold tracking-[0.18em] text-maroon-500 uppercase">
             <KeyRound className="size-4" /> Your Account ID
           </div>
-          <p className="mt-3 font-mono text-lg font-bold tracking-wider text-maroon-900">
-            {accountId ? `${accountId.slice(0, 8)}-••••-••••` : "Generating…"}
-          </p>
+          <div className="mt-3 flex items-center gap-2">
+            <p className="min-w-0 font-mono text-lg font-bold tracking-wider break-all text-maroon-900">{accountId ?? "Generating…"}</p>
+            {accountId && <CopyAccountId accountId={accountId} className="size-8 bg-maroon-900/6 text-maroon-700 hover:bg-maroon-900/12" />}
+          </div>
+          <p className="mt-1 text-[12px] text-ink-500">Unique to you — sign in with it, or share it so friends can connect with you in Chat.</p>
           <Link href="/profile" className="mt-3 inline-flex items-center gap-1 text-[13px] font-semibold text-maroon-700 hover:underline">
             View profile & security <ArrowRight className="size-3.5" />
           </Link>
