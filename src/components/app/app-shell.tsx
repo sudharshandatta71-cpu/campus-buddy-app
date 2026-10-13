@@ -118,16 +118,17 @@ function SidebarContent({ user, onNavigate, onSearch }: { user: ShellUser; onNav
               <Avatar name={user.name} src={user.avatarUrl} className="size-10 ring-2 ring-gold-300/40" />
               <span className="min-w-0 flex-1">
                 <span className="block truncate text-[13.5px] font-semibold text-beige-50">{user.name}</span>
-                <span className="block truncate font-mono text-[10px] tracking-tight text-gold-300/85" title="Your Account ID">
-                  {user.accountId ?? user.email}
-                </span>
+                <span className="block truncate text-[11px] text-beige-300/55">{user.email}</span>
               </span>
-              {user.accountId ? (
-                <CopyAccountId accountId={user.accountId} className="size-7 text-beige-300/60 hover:bg-white/10 hover:text-beige-50" />
-              ) : (
-                <UserRound className="size-4 text-beige-300/50" />
-              )}
+              <UserRound className="size-4 text-beige-300/50" />
             </Link>
+            {user.accountId && (
+              <div className="mt-1.5 flex items-center gap-1.5 rounded-xl bg-black/20 py-1 pr-1 pl-2.5" title="Your unique Account ID">
+                <span className="text-[9px] font-bold tracking-[0.14em] text-beige-300/50 uppercase">ID</span>
+                <span className="min-w-0 flex-1 font-mono text-[11px] font-semibold tracking-tight whitespace-nowrap text-gold-300">{user.accountId}</span>
+                <CopyAccountId accountId={user.accountId} className="size-6 text-beige-300/60 hover:bg-white/10 hover:text-beige-50" />
+              </div>
+            )}
             <form action={signOut} className="mt-1.5">
               <button
                 type="submit"
