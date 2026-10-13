@@ -1,15 +1,19 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  cacheComponents: true,
-  partialPrefetching: true,
   turbopack: {
     rules: {
       "*.css": {
         loaders: ["@tailwindcss/turbopack"],
         as: "*.css",
       },
+    },
+  },
+  // Nodemailer and the Anthropic SDK run only in route handlers / server actions.
+  serverExternalPackages: ["nodemailer"],
+  experimental: {
+    serverActions: {
+      bodySizeLimit: "2mb",
     },
   },
 };
