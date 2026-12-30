@@ -13,7 +13,7 @@ export async function POST(request: Request) {
       const skill = field(body, "skill", 200);
       if (!skill) return { error: "Tell me which skill you want to learn." };
       const level = field(body, "level", 40) || "complete beginner";
-      const goal = field(body, "goal", 400);
+      const goal = field(body, "goal", 60_000);
       return `Skill to learn: ${skill}\nCurrent level: ${level}${goal ? `\nGoal / context: ${goal}` : ""}`;
     },
   });

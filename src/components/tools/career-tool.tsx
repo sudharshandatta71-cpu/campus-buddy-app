@@ -236,7 +236,7 @@ export function CareerTool({ openId }: { openId?: string }) {
             onChange={(e) => setGoal(e.target.value)}
             placeholder="What's your goal? e.g. I want to become a full-stack web developer"
             className="h-13 w-full rounded-2xl border border-maroon-900/12 bg-white/85 px-5 text-[15px] outline-none focus:border-maroon-500/50 focus:shadow-[0_0_0_4px_rgb(176_42_62/0.08)]"
-            maxLength={400}
+            maxLength={60000}
             aria-label="Your goal"
           />
           <div className="flex flex-col gap-3 md:flex-row">
@@ -245,7 +245,7 @@ export function CareerTool({ openId }: { openId?: string }) {
               onChange={(e) => setBackground(e.target.value)}
               placeholder="Your background (e.g. 2nd-year B.Tech CSE, knows basic C)"
               className="h-11 min-w-0 flex-1 rounded-2xl border border-maroon-900/12 bg-white/85 px-4 text-[14px] outline-none focus:border-maroon-500/50"
-              maxLength={400}
+              maxLength={60000}
               aria-label="Your background"
             />
             <label className="flex h-11 items-center gap-2 rounded-2xl border border-maroon-900/12 bg-white/85 px-4 text-[13.5px] font-semibold text-ink-700">
@@ -404,7 +404,7 @@ export function CareerTool({ openId }: { openId?: string }) {
                   onChange={(e) => setChanges(e.target.value)}
                   placeholder="Refine the plan — e.g. “I only have 3 months”, “focus more on DSA”, “I already know React”"
                   className="h-11 min-w-0 flex-1 rounded-2xl border border-maroon-900/12 bg-white/85 px-4 text-[14px] outline-none focus:border-maroon-500/50"
-                  maxLength={1000}
+                  maxLength={60000}
                 />
                 <Button type="submit" disabled={!changes.trim()}>
                   <Wand2 className="size-4" /> Update roadmap

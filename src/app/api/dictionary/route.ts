@@ -1,5 +1,8 @@
 import { getApiUserId } from "@/lib/auth";
+import { createTTLCache } from "@/lib/cache";
 import { generateGeminiJson, isGeminiConfigured } from "@/lib/ai/gemini";
+
+const dictCache = createTTLCache<DictEntry>(500);
 
 export type DictSense = { definition: string; example?: string; synonyms: string[]; antonyms: string[] };
 export type DictMeaning = { partOfSpeech: string; senses: DictSense[]; synonyms: string[]; antonyms: string[] };
@@ -67,6 +70,9 @@ export async function GET(request: Request) {
   const word = (new URL(request.url).searchParams.get("word") ?? "").trim().toLowerCase().slice(0, 60);
   if (!word || !/^[\p{L}\p{N}' .-]+$/u.test(word)) return Response.json({ error: "Type a word to look up." }, { status: 400 });
 
+  const cached = dictCache.get(word);
+  if (cached) return Response.json(cached);
+
   const enc = encodeURIComponent(word);
   const [dict, syn, ant, rel, rhy] = await Promise.all([
     get<ApiEntry[]>(`https://api.dictionaryapi.dev/api/v2/entries/en/${enc}`),
@@ -106,6 +112,7 @@ export async function GET(request: Request) {
       source: "dictionary",
       sourceUrl: dict[0].sourceUrls?.[0],
     };
+    dictCache.set(word, entry, 24 * 3600_000);
     return Response.json(entry);
   }
 
@@ -120,7 +127,7 @@ export async function GET(request: Request) {
         maxTokens: 1500,
       });
       if (ai.found && ai.meanings?.length) {
-        return Response.json({
+        const entry: DictEntry = {
           word: ai.word || word,
           phonetic: ai.phonetic || undefined,
           meanings: ai.meanings.map((m) => ({ partOfSpeech: m.partOfSpeech, senses: m.senses.map((s) => ({ ...s, synonyms: [], antonyms: [] })), synonyms: [], antonyms: [] })),
@@ -129,7 +136,9 @@ export async function GET(request: Request) {
           related,
           rhymes,
           source: "ai",
-        } satisfies DictEntry);
+        };
+        dictCache.set(word, entry, 24 * 3600_000);
+        return Response.json(entry);
       }
     } catch (err) {
       console.error("[dictionary] ai", err);

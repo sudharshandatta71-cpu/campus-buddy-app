@@ -15,7 +15,7 @@ export async function POST(request: Request) {
   const body = await readJson<{ messages: unknown }>(request);
   let badLanguage = false;
   const messages = parseConversation(body?.messages, {
-    maxChars: 20_000,
+    maxChars: 60_000,
     // The language travels with each turn, so switching it mid-conversation
     // never rewrites earlier history.
     formatUser: (m) => {

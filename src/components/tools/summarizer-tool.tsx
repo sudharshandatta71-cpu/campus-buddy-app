@@ -137,7 +137,7 @@ export function SummarizerTool({ openId }: { openId?: string }) {
               <input
                 value={focus}
                 onChange={(e) => setFocus(e.target.value)}
-                maxLength={500}
+                maxLength={60000}
                 disabled={busy}
                 placeholder="e.g. formulas and definitions for my exam"
                 className="h-11 w-full rounded-2xl border border-maroon-900/12 bg-white/80 px-4 text-[14px] outline-none transition placeholder:text-ink-400 focus:border-maroon-500/50 focus:shadow-[0_0_0_4px_rgb(176_42_62/0.08)]"

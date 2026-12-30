@@ -1,4 +1,14 @@
 import "server-only";
+import { createTTLCache } from "@/lib/cache";
+
+const sourcesCache = createTTLCache<Source[]>(200);
+const hostOf = (url: string) => {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "openalex.org";
+  }
+};
 
 export type Source = {
   n: number;
@@ -64,7 +74,7 @@ async function openAlex(query: string): Promise<Omit<Source, "n">[]> {
       return {
         title: w.title,
         url,
-        site: w.primary_location?.source?.display_name || new URL(url).hostname.replace(/^www\./, ""),
+        site: w.primary_location?.source?.display_name || hostOf(url),
         kind: "paper" as const,
         year: w.publication_year,
         citations: w.cited_by_count,
@@ -107,24 +117,31 @@ async function arxiv(query: string): Promise<Omit<Source, "n">[]> {
   }
 }
 
-/** Gathers sources from several open scholarly APIs in parallel and numbers them. */
+/** Gathers sources from several open scholarly APIs in parallel and numbers them (cached 15m). */
 export async function gatherSources(query: string): Promise<Source[]> {
   const q = query.replace(/\s+/g, " ").trim().slice(0, 300);
-  const [wiki, papers, preprints] = await Promise.all([wikipedia(q), openAlex(q), arxiv(q)]);
-  const seen = new Set<string>();
-  const merged: Omit<Source, "n">[] = [];
-  // Interleave so the answer draws on different kinds of evidence.
-  for (let i = 0; i < 5; i++) {
-    for (const list of [wiki, papers, preprints]) {
-      const s = list[i];
-      const key = s?.title.toLowerCase();
-      if (s && key && !seen.has(key)) {
-        seen.add(key);
-        merged.push(s);
+  if (!q) return [];
+  return sourcesCache.getOrLoad(
+    q.toLowerCase(),
+    15 * 60_000,
+    async () => {
+      const [wiki, papers, preprints] = await Promise.all([wikipedia(q), openAlex(q), arxiv(q)]);
+      const seen = new Set<string>();
+      const merged: Omit<Source, "n">[] = [];
+      for (let i = 0; i < 5; i++) {
+        for (const list of [wiki, papers, preprints]) {
+          const s = list[i];
+          const key = s?.title.toLowerCase();
+          if (s && key && !seen.has(key)) {
+            seen.add(key);
+            merged.push(s);
+          }
+        }
       }
-    }
-  }
-  return merged.slice(0, 12).map((s, i) => ({ ...s, n: i + 1 }));
+      return merged.slice(0, 12).map((s, i) => ({ ...s, n: i + 1 }));
+    },
+    (v) => v.length > 0,
+  );
 }
 
 export function sourcesContext(sources: Source[]) {

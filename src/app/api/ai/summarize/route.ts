@@ -16,7 +16,7 @@ export async function POST(request: Request) {
 
   const length: SummaryLength =
     typeof body?.length === "string" && body.length in SUMMARY_LENGTHS ? (body.length as SummaryLength) : "standard";
-  const focus = typeof body?.focus === "string" ? body.focus.trim().slice(0, 500) : "";
+  const focus = typeof body?.focus === "string" ? body.focus.trim().slice(0, 60_000) : "";
 
   const instruction = [
     "Summarize the document above.",

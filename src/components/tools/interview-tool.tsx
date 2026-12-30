@@ -167,6 +167,11 @@ export function InterviewTool({ openId }: { openId?: string }) {
   const startedAtRef = useRef(0);
   const frameRef = useRef<string | undefined>(undefined);
   const pendingSave = useRef(false);
+  const latestQuestionsRef = useRef<Question[]>([]);
+  const latestAnswersRef = useRef<Answer[]>([]);
+  const speakTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const askTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const recRestartTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const speechSupported = useMemo(() => Boolean(RecCtor()), []);
 
   // ── Camera & microphone ────────────────────────────────────────
@@ -206,6 +211,10 @@ export function InterviewTool({ openId }: { openId?: string }) {
 
   useEffect(
     () => () => {
+      if (speakTimerRef.current) clearTimeout(speakTimerRef.current);
+      if (askTimerRef.current) clearTimeout(askTimerRef.current);
+      if (recRestartTimerRef.current) clearTimeout(recRestartTimerRef.current);
+      listeningRef.current = false;
       window.speechSynthesis?.cancel();
       recRef.current?.abort();
       if (recorderRef.current?.state === "recording") recorderRef.current.stop();
@@ -214,29 +223,51 @@ export function InterviewTool({ openId }: { openId?: string }) {
     [],
   );
 
-  // ── Speaking the question ──────────────────────────────────────
+  // ── Speaking the question (with safety timeout so TTS can never hang the interview) ──
   const speak = useCallback((text: string, onEnd: () => void) => {
-    const synth = window.speechSynthesis;
-    if (!synth) {
+    if (speakTimerRef.current) {
+      clearTimeout(speakTimerRef.current);
+      speakTimerRef.current = null;
+    }
+    let settled = false;
+    const finish = () => {
+      if (settled) return;
+      settled = true;
+      if (speakTimerRef.current) {
+        clearTimeout(speakTimerRef.current);
+        speakTimerRef.current = null;
+      }
       onEnd();
+    };
+    const synth = typeof window !== "undefined" ? window.speechSynthesis : undefined;
+    if (!synth) {
+      finish();
       return;
     }
-    synth.cancel();
-    const u = new SpeechSynthesisUtterance(text);
-    const voice = pickVoice();
-    if (voice) u.voice = voice;
-    u.rate = 0.98;
-    u.onend = onEnd;
-    u.onerror = onEnd;
-    synth.speak(u);
+    try {
+      synth.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      const voice = pickVoice();
+      if (voice) u.voice = voice;
+      u.rate = 0.98;
+      u.onend = finish;
+      u.onerror = finish;
+      // Fallback: Chrome/Edge sometimes drop onend silently — auto-advance to answering.
+      speakTimerRef.current = setTimeout(finish, Math.min(18_000, Math.max(4_000, text.length * 75)));
+      synth.speak(u);
+    } catch {
+      finish();
+    }
   }, []);
 
   // ── Recording an answer ───────────────────────────────────────
   const startListening = useCallback(() => {
     const Ctor = RecCtor();
     if (!Ctor) return;
+    if (recRestartTimerRef.current) clearTimeout(recRestartTimerRef.current);
     listeningRef.current = true;
     const run = () => {
+      if (!listeningRef.current) return;
       const rec = new Ctor();
       rec.lang = "en-IN";
       rec.continuous = true;
@@ -250,16 +281,23 @@ export function InterviewTool({ openId }: { openId?: string }) {
         }
         setTranscript((finalTextRef.current + interim).replace(/\s+/g, " ").trimStart());
       };
-      rec.onerror = () => {};
-      // Browsers stop recognition after silences — keep it going until the answer ends.
+      rec.onerror = (e) => {
+        // Stop restart loop on fatal permission/hardware errors.
+        if (e.error === "not-allowed" || e.error === "service-not-allowed" || e.error === "audio-capture") {
+          listeningRef.current = false;
+        }
+      };
+      // Browsers stop recognition after silences — restart gently until the answer ends.
       rec.onend = () => {
-        if (listeningRef.current) {
+        if (!listeningRef.current) return;
+        recRestartTimerRef.current = setTimeout(() => {
+          if (!listeningRef.current) return;
           try {
             run();
           } catch {
             /* ignore */
           }
-        }
+        }, 250);
       };
       recRef.current = rec;
       try {
@@ -327,8 +365,16 @@ export function InterviewTool({ openId }: { openId?: string }) {
   );
 
   const finishAnswer = useCallback(async (): Promise<Answer> => {
+    if (recRestartTimerRef.current) {
+      clearTimeout(recRestartTimerRef.current);
+      recRestartTimerRef.current = null;
+    }
     listeningRef.current = false;
-    recRef.current?.stop();
+    try {
+      recRef.current?.stop();
+    } catch {
+      /* ignore */
+    }
     const seconds = Math.max(1, Math.round((Date.now() - startedAtRef.current) / 1000));
     const frame = frameRef.current ?? captureFrame();
     const recorder = recorderRef.current;
@@ -366,13 +412,24 @@ export function InterviewTool({ openId }: { openId?: string }) {
     const all = [...answers];
     all[index] = answer;
     setAnswers(all);
+    latestAnswersRef.current = all;
     if (index + 1 < questions.length) askQuestion(index + 1);
     else evaluate(all);
   }
 
   function evaluate(all: Answer[]) {
+    if (speakTimerRef.current) {
+      clearTimeout(speakTimerRef.current);
+      speakTimerRef.current = null;
+    }
+    if (askTimerRef.current) {
+      clearTimeout(askTimerRef.current);
+      askTimerRef.current = null;
+    }
     window.speechSynthesis?.cancel();
     stopCamera();
+    const qs = latestQuestionsRef.current.length ? latestQuestionsRef.current : questions;
+    latestAnswersRef.current = all;
     setPhase("evaluating");
     pendingSave.current = true;
     // Up to 8 evenly spread snapshots for body-language feedback.
@@ -382,7 +439,7 @@ export function InterviewTool({ openId }: { openId?: string }) {
     evalReq.start({
       role,
       company,
-      qa: questions.map((q, i) => ({
+      qa: qs.map((q, i) => ({
         question: q.question,
         expected_points: q.expected_points,
         transcript: all[i]?.transcript ?? "",
@@ -420,9 +477,12 @@ export function InterviewTool({ openId }: { openId?: string }) {
       return;
     }
     setQuestions(list);
+    latestQuestionsRef.current = list;
     setAnswers([]);
+    latestAnswersRef.current = [];
     setPhase("live");
-    setTimeout(() => askQuestion(0, list), 700);
+    if (askTimerRef.current) clearTimeout(askTimerRef.current);
+    askTimerRef.current = setTimeout(() => askQuestion(0, list), 500);
   }, [phase, qReq.status, qReq.data, qReq.notice, toast, askQuestion]);
 
   // ── History ───────────────────────────────────────────────────
@@ -450,11 +510,13 @@ export function InterviewTool({ openId }: { openId?: string }) {
       setPhase("report");
       if (pendingSave.current) {
         pendingSave.current = false;
+        const qs = latestQuestionsRef.current.length ? latestQuestionsRef.current : questions;
+        const ans = latestAnswersRef.current.length ? latestAnswersRef.current : answers;
         save(`Interview — ${role} (${evalReq.data.overall_score}/100)`, [{ role: "user", content: `Mock interview for ${role}` }, { role: "assistant", content: evalReq.text }], {
           role,
           company,
-          questions,
-          answers: answers.map(({ transcript, seconds, wpm, fillers }) => ({ transcript, seconds, wpm, fillers })),
+          questions: qs,
+          answers: ans.map(({ transcript, seconds, wpm, fillers }) => ({ transcript, seconds, wpm, fillers })),
         });
       }
     } else if (evalReq.status === "error") setPhase("report");
@@ -474,14 +536,25 @@ export function InterviewTool({ openId }: { openId?: string }) {
   }
 
   function endEarly() {
+    if (speakTimerRef.current) {
+      clearTimeout(speakTimerRef.current);
+      speakTimerRef.current = null;
+    }
     if (stage === "answering") {
       finishAnswer().then((a) => {
         const all = [...answers];
         all[index] = a;
-        setAnswers(all);
-        evaluate(all.slice(0, index + 1).concat(questions.slice(index + 1).map(() => ({ transcript: "", seconds: 0, wpm: 0, fillers: 0 }))));
+        const padded = all.slice(0, index + 1).concat(questions.slice(index + 1).map(() => ({ transcript: "", seconds: 0, wpm: 0, fillers: 0 })));
+        setAnswers(padded);
+        latestAnswersRef.current = padded;
+        evaluate(padded);
       });
-    } else evaluate(answers);
+    } else {
+      const padded = questions.map((_, i) => answers[i] ?? { transcript: "", seconds: 0, wpm: 0, fillers: 0 });
+      setAnswers(padded);
+      latestAnswersRef.current = padded;
+      evaluate(padded);
+    }
   }
 
   const q = questions[index];
@@ -509,6 +582,7 @@ export function InterviewTool({ openId }: { openId?: string }) {
                   <textarea
                     value={resumeText}
                     onChange={(e) => setResumeText(e.target.value)}
+                    maxLength={60000}
                     rows={4}
                     placeholder="…or paste your resume text here"
                     className="mt-3 w-full resize-none rounded-2xl border border-maroon-900/12 bg-white/85 px-4 py-3 text-[13.5px] outline-none focus:border-maroon-500/50"
@@ -647,10 +721,14 @@ export function InterviewTool({ openId }: { openId?: string }) {
                   {stage === "asking" && (
                     <button
                       onClick={() => {
+                        if (speakTimerRef.current) {
+                          clearTimeout(speakTimerRef.current);
+                          speakTimerRef.current = null;
+                        }
                         window.speechSynthesis?.cancel();
                         beginAnswer();
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-xl bg-gold-300 px-3 py-2 text-[12.5px] font-bold text-maroon-950 hover:brightness-105"
+                      className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-gold-300 px-3 py-2 text-[12.5px] font-bold text-maroon-950 hover:brightness-105"
                     >
                       <SkipForward className="size-3.5" /> Answer now
                     </button>
@@ -855,9 +933,19 @@ export function InterviewTool({ openId }: { openId?: string }) {
                                       <p className="mt-1 text-ink-700">{pq.feedback}</p>
                                     </div>
                                     <div className="rounded-xl border-l-4 border-emerald-600/60 bg-emerald-50/70 px-3.5 py-2.5">
-                                      <p className="text-[11px] font-bold tracking-[0.14em] text-emerald-800 uppercase">Ideal answer</p>
-                                      <p className="mt-1 text-ink-800">{pq.ideal_answer}</p>
+                                      <p className="text-[11px] font-bold tracking-[0.14em] text-emerald-800 uppercase">Ideal answer (verified)</p>
+                                      <p className="mt-1 whitespace-pre-wrap text-ink-800">{pq.ideal_answer}</p>
                                     </div>
+                                    {qq.expected_points?.length > 0 && (
+                                      <div className="rounded-xl bg-maroon-900/[0.04] px-3.5 py-2.5">
+                                        <p className="text-[11px] font-bold tracking-[0.14em] text-ink-500 uppercase">Key points expected</p>
+                                        <ul className="mt-1 list-disc space-y-0.5 pl-4 text-[13px] text-ink-700">
+                                          {qq.expected_points.map((pt, j) => (
+                                            <li key={j}>{pt}</li>
+                                          ))}
+                                        </ul>
+                                      </div>
+                                    )}
                                   </>
                                 )}
                               </div>
@@ -870,7 +958,7 @@ export function InterviewTool({ openId }: { openId?: string }) {
                 </Panel>
               </>
             )}
-            {!report?.overall_score && !evalReq.notice && evalReq.status !== "streaming" && (
+            {report?.overall_score === undefined && !evalReq.notice && evalReq.status !== "streaming" && (
               <Panel className="text-center">
                 <p className="text-[14px] text-ink-600">No report yet.</p>
                 <Button className="mt-3" onClick={restart}>

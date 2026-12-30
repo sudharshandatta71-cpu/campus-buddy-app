@@ -32,7 +32,7 @@ export function Composer({
   placeholder,
   mode = "text",
   voice = true,
-  maxChars = 8000,
+  maxChars = 60000,
   accessory,
 }: {
   onSend: (text: string, attachments?: DocPayload[]) => void;

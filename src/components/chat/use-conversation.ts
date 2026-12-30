@@ -4,7 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { splitStream, type StreamNotice, type StreamSource, type WireMessage } from "@/lib/ai/protocol";
 import type { DocPayload } from "@/lib/documents/types";
 import { session } from "@/lib/utils";
-import { loadConversation, saveConversation, titleFrom, type ToolSlug } from "@/lib/history";
+import { deleteConversation, loadConversation, saveConversation, titleFrom, type ToolSlug } from "@/lib/history";
 
 export type ChatMessage = {
   id: string;
@@ -185,6 +185,93 @@ export function useConversation({ endpoint, storageKey, tool }: { endpoint: stri
     run(messages.slice(0, end));
   }, [messages, run, streaming]);
 
+  const persistMessages = useCallback(
+    (next: ChatMessage[]) => {
+      const stored = next
+        .filter((m) => m.content.trim())
+        .map((m) => ({
+          role: m.role,
+          content: m.content,
+          ...(m.meta ? { meta: m.meta } : {}),
+          ...(m.attachments?.length ? { attachments: m.attachments } : {}),
+          ...(m.sources?.length ? { sources: m.sources } : {}),
+        }));
+      const firstUser = stored.find((m) => m.role === "user");
+      if (!firstUser) {
+        if (idRef.current) {
+          const oldId = idRef.current;
+          idRef.current = null;
+          setConversationId(null);
+          void deleteConversation(oldId);
+        }
+        session.remove(storageKey);
+        return;
+      }
+      void saveConversation({ id: idRef.current, tool, title: titleFrom(firstUser.content), messages: stored }).then((id) => {
+        if (id && id !== idRef.current) {
+          idRef.current = id;
+          setConversationId(id);
+        }
+      });
+    },
+    [storageKey, tool],
+  );
+
+  /** Delete a single message from the current conversation. */
+  const deleteMessage = useCallback(
+    (messageId: string) => {
+      if (streaming) return;
+      const next = messages.filter((m) => m.id !== messageId);
+      setMessages(next);
+      if (next.length === 0) {
+        if (idRef.current) {
+          const oldId = idRef.current;
+          idRef.current = null;
+          setConversationId(null);
+          void deleteConversation(oldId);
+        }
+        session.remove(storageKey);
+      } else {
+        session.set(storageKey, { id: idRef.current, messages: next });
+        persistMessages(next);
+      }
+    },
+    [messages, streaming, storageKey, persistMessages],
+  );
+
+  /** Edit a message in place; editing a user prompt re-runs the answer from that turn. */
+  const editMessage = useCallback(
+    (messageId: string, newContent: string, rerun = true) => {
+      const trimmed = newContent.trim();
+      if (!trimmed || streaming) return;
+      const idx = messages.findIndex((m) => m.id === messageId);
+      if (idx < 0) return;
+      const target = messages[idx];
+      if (target.role === "user" && rerun) {
+        const updatedHistory = [...messages.slice(0, idx), { ...target, content: trimmed, status: "done" as const }];
+        void run(updatedHistory);
+      } else {
+        const next = messages.map((m) => (m.id === messageId ? { ...m, content: trimmed } : m));
+        setMessages(next);
+        session.set(storageKey, { id: idRef.current, messages: next });
+        persistMessages(next);
+      }
+    },
+    [messages, streaming, run, storageKey, persistMessages],
+  );
+
+  /** Delete the entire conversation from history and reset the workspace. */
+  const deleteChat = useCallback(async () => {
+    abortRef.current?.abort();
+    const oldId = idRef.current;
+    setMessages([]);
+    setConversationId(null);
+    idRef.current = null;
+    dirty.current = false;
+    session.remove(storageKey);
+    if (oldId) await deleteConversation(oldId);
+  }, [storageKey]);
+
   const stop = useCallback(() => abortRef.current?.abort(), []);
 
   const reset = useCallback(() => {
@@ -220,5 +307,5 @@ export function useConversation({ endpoint, storageKey, tool }: { endpoint: stri
     [],
   );
 
-  return { messages, conversationId, streaming, hydrated, send, regenerate, stop, reset, open };
+  return { messages, conversationId, streaming, hydrated, send, regenerate, editMessage, deleteMessage, deleteChat, stop, reset, open };
 }

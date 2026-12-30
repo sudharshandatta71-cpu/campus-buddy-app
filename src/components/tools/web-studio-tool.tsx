@@ -44,7 +44,7 @@ export function WebStudioTool({ openId }: { openId?: string }) {
           emptySubtitle="Get a zero-to-hero blueprint: tech stack, database, free API keys, step-by-step build guide, GitHub push, deployment and a ready-to-paste AI build prompt. Keep chatting to customise it."
           suggestions={SUGGESTIONS}
           placeholder="Describe your website idea, or tell me what to change…"
-          maxChars={10000}
+          maxChars={60000}
           messageOptions={{ thinkingLabel: "Designing your blueprint", inlineMath: false, downloadName: "website-blueprint.md" }}
         />
       </div>

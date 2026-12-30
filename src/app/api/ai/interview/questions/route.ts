@@ -1,16 +1,16 @@
 import { INTERVIEW_QUESTIONS_SCHEMA, INTERVIEW_QUESTIONS_SYSTEM } from "@/lib/ai/tool-prompts";
 import { field, structuredRoute } from "@/lib/ai/route-utils";
 
-export const maxDuration = 90;
+export const maxDuration = 120;
 
 export async function POST(request: Request) {
   return structuredRoute(request, {
     system: INTERVIEW_QUESTIONS_SYSTEM,
     schema: INTERVIEW_QUESTIONS_SCHEMA,
-    effort: "medium",
-    maxTokens: 6_000,
+    effort: "high",
+    maxTokens: 16_000,
     build: (body) => {
-      const resumeText = field(body, "resumeText", 20_000);
+      const resumeText = field(body, "resumeText", 60_000);
       if (!body.document && !resumeText) return { error: "Add your resume first." };
       const count = Math.max(3, Math.min(12, Number(field(body, "count", 3)) || 8));
       return [

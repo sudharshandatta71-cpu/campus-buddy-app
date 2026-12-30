@@ -30,7 +30,7 @@ export function ChatTool({ initialPrompt, openId }: { initialPrompt?: string; op
       emptySubtitle="Ask any study question — type it or tap the mic to ask by voice. Answers are short, precise and exam-ready."
       suggestions={SUGGESTIONS}
       placeholder="Ask a study question…"
-      maxChars={8000}
+      maxChars={60000}
       messageOptions={{ thinkingLabel: "Thinking" }}
       initialPrompt={initialPrompt}
       onInitialPromptConsumed={consumed}

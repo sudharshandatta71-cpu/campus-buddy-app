@@ -182,7 +182,7 @@ export function ScheduleTool({ openId }: { openId?: string }) {
               value={about}
               onChange={(e) => setAbout(e.target.value)}
               rows={3}
-              maxLength={1500}
+              maxLength={60000}
               placeholder="e.g. Prepare for GATE CSE while attending college, weak in TOC and Maths"
               className="w-full resize-none rounded-2xl border border-maroon-900/12 bg-white/85 px-4 py-3 text-[14px] outline-none focus:border-maroon-500/50"
             />
@@ -260,7 +260,7 @@ export function ScheduleTool({ openId }: { openId?: string }) {
             <input
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
-              maxLength={1000}
+              maxLength={60000}
               placeholder="Anything else? (college 9–4 on weekdays, gym at 6 pm…)"
               className="mt-3 h-10 w-full rounded-xl border border-maroon-900/12 bg-white/85 px-3 text-[13.5px] outline-none"
             />

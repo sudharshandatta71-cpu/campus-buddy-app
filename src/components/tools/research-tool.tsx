@@ -25,7 +25,7 @@ export function ResearchTool({ openId }: { openId?: string }) {
       emptySubtitle="Each question is searched live across Wikipedia, 250M+ peer-reviewed works on OpenAlex and arXiv preprints, then answered in depth with numbered citations you can open."
       suggestions={SUGGESTIONS}
       placeholder="Ask a research question… (attach a paper to analyse it too)"
-      maxChars={6000}
+      maxChars={60000}
       messageOptions={{ thinkingLabel: "Searching sources & reading", downloadName: "research-report.md" }}
     />
   );

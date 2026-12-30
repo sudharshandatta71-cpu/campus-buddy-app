@@ -3,6 +3,9 @@ import { ApiError, GoogleGenAI, type Content, type GenerateContentConfig, type P
 import type Anthropic from "@anthropic-ai/sdk";
 import { encodeNotice } from "@/lib/ai/protocol";
 import type { StreamOptions } from "@/lib/ai/claude";
+import { createSemaphore } from "@/lib/cache";
+
+const aiGate = createSemaphore(24);
 
 /**
  * Flash-Lite starts answering in about a second and has the most generous free quota,
@@ -98,38 +101,44 @@ export function streamGemini(opts: StreamOptions): Response {
         // Busy (503) or rate-limited (429) before any output: retry once, then try fallback models.
         const attempts = [GEMINI_MODEL, GEMINI_MODEL, ...FALLBACK_MODELS];
         let stream: Awaited<ReturnType<typeof open>> | undefined;
-        let minimalAllowed = true;
-        for (let i = 0; i < attempts.length; i++) {
-          try {
-            stream = await open(attempts[i], minimalAllowed);
-            break;
-          } catch (err) {
-            if (err instanceof ApiError && err.status === 400 && /thinking level/i.test(err.message) && minimalAllowed) {
-              minimalAllowed = false; // this model rejects MINIMAL — retry it at LOW
-              i--;
-              continue;
+        let releaseGate: (() => void) | undefined;
+        try {
+          releaseGate = await aiGate.acquire(abort.signal);
+          let minimalAllowed = true;
+          for (let i = 0; i < attempts.length; i++) {
+            try {
+              stream = await open(attempts[i], minimalAllowed);
+              break;
+            } catch (err) {
+              if (err instanceof ApiError && err.status === 400 && /thinking level/i.test(err.message) && minimalAllowed) {
+                minimalAllowed = false; // this model rejects MINIMAL — retry it at LOW
+                i--;
+                continue;
+              }
+              const retryable = err instanceof ApiError && (err.status === 503 || err.status === 429 || err.status === 500);
+              if (!retryable || i === attempts.length - 1 || abort.signal.aborted) throw err;
+              // Quota exhausted (429): retrying the same model won't help — move straight to the next one.
+              if (err.status === 429) {
+                while (i + 1 < attempts.length - 1 && attempts[i + 1] === attempts[i]) i++;
+                continue;
+              }
+              await new Promise((r) => setTimeout(r, 400 * (i + 1)));
             }
-            const retryable = err instanceof ApiError && (err.status === 503 || err.status === 429 || err.status === 500);
-            if (!retryable || i === attempts.length - 1 || abort.signal.aborted) throw err;
-            // Quota exhausted (429): retrying the same model won't help — move straight to the next one.
-            if (err.status === 429) {
-              while (i + 1 < attempts.length - 1 && attempts[i + 1] === attempts[i]) i++;
-              continue;
-            }
-            await new Promise((r) => setTimeout(r, 400 * (i + 1)));
           }
-        }
-        if (!stream) throw new Error("No Gemini stream");
-        let finish: string | undefined;
-        for await (const chunk of stream) {
-          const text = chunk.text;
-          if (text) controller.enqueue(encoder.encode(text));
-          finish = chunk.candidates?.[0]?.finishReason ?? finish;
-        }
-        if (finish === "MAX_TOKENS") {
-          controller.enqueue(encoder.encode(encodeNotice("truncated", "The response reached its length limit. Ask me to continue for the rest.")));
-        } else if (finish === "SAFETY" || finish === "PROHIBITED_CONTENT" || finish === "BLOCKLIST") {
-          controller.enqueue(encoder.encode(encodeNotice("refusal", "I'm sorry — I can't help with that request. Please ask something else.")));
+          if (!stream) throw new Error("No Gemini stream");
+          let finish: string | undefined;
+          for await (const chunk of stream) {
+            const text = chunk.text;
+            if (text) controller.enqueue(encoder.encode(text));
+            finish = chunk.candidates?.[0]?.finishReason ?? finish;
+          }
+          if (finish === "MAX_TOKENS") {
+            controller.enqueue(encoder.encode(encodeNotice("truncated", "The response reached its length limit. Ask me to continue for the rest.")));
+          } else if (finish === "SAFETY" || finish === "PROHIBITED_CONTENT" || finish === "BLOCKLIST") {
+            controller.enqueue(encoder.encode(encodeNotice("refusal", "I'm sorry — I can't help with that request. Please ask something else.")));
+          }
+        } finally {
+          releaseGate?.();
         }
       } catch (err) {
         if (!abort.signal.aborted) {
@@ -162,40 +171,42 @@ export async function generateGeminiJson<T>(opts: {
   maxTokens?: number;
   temperature?: number;
 }): Promise<T> {
-  const attempts = [GEMINI_MODEL, GEMINI_MODEL, ...FALLBACK_MODELS];
-  let minimalAllowed = true;
-  let lastError: unknown;
-  for (let i = 0; i < attempts.length; i++) {
-    try {
-      const res = await gemini().models.generateContent({
-        model: attempts[i],
-        contents: [{ role: "user", parts: [{ text: opts.prompt }] }],
-        config: {
-          systemInstruction: opts.system,
-          maxOutputTokens: opts.maxTokens ?? 8192,
-          temperature: opts.temperature,
-          thinkingConfig: thinkingFor(attempts[i], opts.effort ?? "low", minimalAllowed),
-          responseMimeType: "application/json",
-          responseJsonSchema: opts.schema,
-        },
-      });
-      return JSON.parse(res.text ?? "") as T;
-    } catch (err) {
-      lastError = err;
-      if (err instanceof ApiError && err.status === 400 && /thinking level/i.test(err.message) && minimalAllowed) {
-        minimalAllowed = false;
-        i--;
-        continue;
+  return aiGate.run(async () => {
+    const attempts = [GEMINI_MODEL, GEMINI_MODEL, ...FALLBACK_MODELS];
+    let minimalAllowed = true;
+    let lastError: unknown;
+    for (let i = 0; i < attempts.length; i++) {
+      try {
+        const res = await gemini().models.generateContent({
+          model: attempts[i],
+          contents: [{ role: "user", parts: [{ text: opts.prompt }] }],
+          config: {
+            systemInstruction: opts.system,
+            maxOutputTokens: opts.maxTokens ?? 8192,
+            temperature: opts.temperature,
+            thinkingConfig: thinkingFor(attempts[i], opts.effort ?? "low", minimalAllowed),
+            responseMimeType: "application/json",
+            responseJsonSchema: opts.schema,
+          },
+        });
+        return JSON.parse(res.text ?? "") as T;
+      } catch (err) {
+        lastError = err;
+        if (err instanceof ApiError && err.status === 400 && /thinking level/i.test(err.message) && minimalAllowed) {
+          minimalAllowed = false;
+          i--;
+          continue;
+        }
+        if (err instanceof SyntaxError) continue; // malformed JSON — try again
+        const retryable = err instanceof ApiError && (err.status === 503 || err.status === 429 || err.status === 500);
+        if (!retryable) break;
+        if (err.status === 429) {
+          while (i + 1 < attempts.length - 1 && attempts[i + 1] === attempts[i]) i++;
+          continue;
+        }
+        await new Promise((r) => setTimeout(r, 500 * (i + 1)));
       }
-      if (err instanceof SyntaxError) continue; // malformed JSON — try again
-      const retryable = err instanceof ApiError && (err.status === 503 || err.status === 429 || err.status === 500);
-      if (!retryable) break;
-      if (err.status === 429) {
-        while (i + 1 < attempts.length - 1 && attempts[i + 1] === attempts[i]) i++;
-        continue;
-      }
-      await new Promise((r) => setTimeout(r, 500 * (i + 1)));
     }
-  }
-  throw new Error(friendlyError(lastError));
+    throw new Error(friendlyError(lastError));
+  });
 }

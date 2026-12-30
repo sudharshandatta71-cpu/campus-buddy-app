@@ -1,4 +1,7 @@
 import { getApiUserId } from "@/lib/auth";
+import { createTTLCache } from "@/lib/cache";
+
+const hackathonsCache = createTTLCache<{ hackathons: Hackathon[]; updatedAt: string; sources: { unstop: number; devfolio: number } }>(8);
 
 export type Hackathon = {
   id: string;
@@ -151,16 +154,23 @@ async function devfolio(): Promise<Hackathon[]> {
 /** Open and upcoming hackathons in India from Unstop and Devfolio (cached for 15 minutes). */
 export async function GET() {
   if (!(await getApiUserId())) return Response.json({ error: "Please sign in." }, { status: 401 });
-  const [a, b] = await Promise.all([unstop(), devfolio()]);
-  const now = Date.now();
-  const seen = new Set<string>();
-  const all = [...a, ...b].filter((h) => {
-    const key = h.title.toLowerCase().replace(/[^a-z0-9]/g, "");
-    if (seen.has(key)) return false;
-    seen.add(key);
-    // Drop events whose registration has already closed.
-    return !h.regEndsAt || new Date(h.regEndsAt).getTime() > now;
-  });
-  all.sort((x, y) => (x.regEndsAt ? new Date(x.regEndsAt).getTime() : Infinity) - (y.regEndsAt ? new Date(y.regEndsAt).getTime() : Infinity));
-  return Response.json({ hackathons: all, updatedAt: new Date().toISOString(), sources: { unstop: a.length, devfolio: b.length } });
+  const payload = await hackathonsCache.getOrLoad(
+    "all",
+    15 * 60_000,
+    async () => {
+      const [a, b] = await Promise.all([unstop(), devfolio()]);
+      const now = Date.now();
+      const seen = new Set<string>();
+      const all = [...a, ...b].filter((h) => {
+        const key = h.title.toLowerCase().replace(/[^a-z0-9]/g, "");
+        if (seen.has(key)) return false;
+        seen.add(key);
+        return !h.regEndsAt || new Date(h.regEndsAt).getTime() > now;
+      });
+      all.sort((x, y) => (x.regEndsAt ? new Date(x.regEndsAt).getTime() : Infinity) - (y.regEndsAt ? new Date(y.regEndsAt).getTime() : Infinity));
+      return { hackathons: all, updatedAt: new Date().toISOString(), sources: { unstop: a.length, devfolio: b.length } };
+    },
+    (v) => v.hackathons.length > 0,
+  );
+  return Response.json(payload);
 }

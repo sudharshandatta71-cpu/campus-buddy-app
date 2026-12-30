@@ -30,12 +30,12 @@ export async function POST(request: Request) {
     build: (body) => {
       const answers = (body.answers ?? {}) as Record<string, unknown>;
       const lines = Object.entries(LABELS)
-        .map(([key, label]) => [label, field(answers, key, 4000)] as const)
+        .map(([key, label]) => [label, field(answers, key, 60_000)] as const)
         .filter(([, v]) => v)
         .map(([label, v]) => `### ${label}\n${v}`);
       if (!field(answers, "fullName", 200)) return { error: "Please enter your full name." };
       const previous = field(body, "previous", 20_000);
-      const changes = field(body, "changes", 1000);
+      const changes = field(body, "changes", 60_000);
       return [
         "The student's answers:",
         ...lines,

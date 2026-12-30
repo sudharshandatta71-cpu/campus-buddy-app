@@ -52,8 +52,8 @@ Write a complete, original, unambiguous problem for the given title and summary:
 - "constraints": realistic bounds matching the difficulty.
 - "examples": 2–3 sample inputs with a short "explanation" of the expected answer (outputs are computed for you).
 - "tests": 10 hidden test inputs: include minimum-size/edge cases, tricky cases and 2–3 larger inputs (keep each input under 6,000 characters).
-- "hints": 2–3 progressive hints that don't give the full solution away.
-- "approach": the optimal approach explained in 3–6 sentences. "complexity": time and space.
+- "hints": 2–3 short, progressive hints that don't give the full solution away.
+- "approach": the simplest optimal approach explained in 2–3 clear sentences. "complexity": time and space.
 - "reference_python": a correct, efficient Python 3 solution that reads ALL of stdin (sys.stdin.read()) and prints the answer exactly in the output format. It is run on every input to produce the expected outputs, so it must be correct and handle every edge case.`;
 
 type Generated = Omit<ArenaDetail, "examples" | "tests" | "reference"> & {

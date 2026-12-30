@@ -47,7 +47,7 @@ export function CodeGeneratorTool({ openId }: { openId?: string }) {
       emptySubtitle="Choose a language below, describe the program in detail, and get complete, runnable code. Ask for changes anytime — the code is redesigned to match."
       suggestions={SUGGESTIONS}
       placeholder={`Describe the ${language} program you need…`}
-      maxChars={20000}
+      maxChars={60000}
       getMeta={getMeta}
       accessory={<LanguagePicker value={language} onChange={setLanguage} />}
       messageOptions={{ thinkingLabel: `Writing ${language} code`, allowCodeDownload: true }}

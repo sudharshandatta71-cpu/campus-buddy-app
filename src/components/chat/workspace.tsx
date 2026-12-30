@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { ArrowDown, SquarePen, type LucideIcon } from "lucide-react";
+import { ArrowDown, SquarePen, Trash2, type LucideIcon } from "lucide-react";
 import { Composer } from "@/components/chat/composer";
 import { Message, type MessageOptions } from "@/components/chat/message";
 import { useConversation } from "@/components/chat/use-conversation";
@@ -61,7 +61,7 @@ export function Workspace({
   className?: string;
   headerExtra?: ReactNode;
 }) {
-  const { messages, conversationId, streaming, hydrated, send, regenerate, stop, reset, open } = useConversation({
+  const { messages, conversationId, streaming, hydrated, send, regenerate, editMessage, deleteMessage, deleteChat, stop, reset, open } = useConversation({
     endpoint,
     storageKey,
     tool,
@@ -136,15 +136,29 @@ export function Workspace({
           <HistoryButton onClick={() => setHistoryOpen(true)} />
           <AnimatePresence>
             {!empty && (
-              <motion.button
+              <motion.div
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
                 exit={{ opacity: 0, scale: 0.9 }}
-                onClick={reset}
-                className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-maroon-900/12 bg-white/70 px-3 text-[13px] font-semibold text-maroon-800 shadow-soft transition hover:bg-white"
+                className="flex items-center gap-2"
               >
-                <SquarePen className="size-4" /> New chat
-              </motion.button>
+                <button
+                  onClick={() => {
+                    if (window.confirm("Delete this entire chat?")) void deleteChat();
+                  }}
+                  title="Delete entire chat"
+                  aria-label="Delete entire chat"
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-maroon-900/12 bg-white/70 px-3 text-[13px] font-semibold text-maroon-700 shadow-soft transition hover:bg-maroon-50"
+                >
+                  <Trash2 className="size-4" /> <span className="hidden sm:inline">Delete chat</span>
+                </button>
+                <button
+                  onClick={reset}
+                  className="inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-xl border border-maroon-900/12 bg-white/70 px-3 text-[13px] font-semibold text-maroon-800 shadow-soft transition hover:bg-white"
+                >
+                  <SquarePen className="size-4" /> New chat
+                </button>
+              </motion.div>
             )}
           </AnimatePresence>
         </div>
@@ -232,6 +246,9 @@ export function Workspace({
                   options={messageOptions}
                   onRegenerate={regenerate}
                   onContinue={() => sendWithMeta("Continue exactly where you stopped.")}
+                  onEdit={editMessage}
+                  onDelete={deleteMessage}
+                  disabled={streaming}
                 />
               ))}
             </motion.div>

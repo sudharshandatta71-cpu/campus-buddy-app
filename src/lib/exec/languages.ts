@@ -19,7 +19,7 @@ export const LANGUAGES: RunLanguage[] = [
     id: "python",
     label: "Python 3",
     monaco: "python",
-    compiler: "cpython-3.13.8",
+    compiler: "cpython-3.13.18",
     ext: "py",
     template: `import sys
 
@@ -139,7 +139,7 @@ class Program {
     id: "go",
     label: "Go 1.23",
     monaco: "go",
-    compiler: "go-1.23.2",
+    compiler: "go-1.23.12",
     ext: "go",
     template: `package main
 

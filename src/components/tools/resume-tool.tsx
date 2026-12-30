@@ -311,7 +311,7 @@ export function ResumeTool({ openId }: { openId?: string }) {
                     }}
                     rows={q.rows ?? 4}
                     placeholder={q.placeholder}
-                    maxLength={4000}
+                    maxLength={60000}
                     className="mt-4 w-full resize-y rounded-2xl border border-maroon-900/12 bg-white/90 px-4 py-3 text-[14.5px] leading-relaxed outline-none placeholder:text-ink-400 focus:border-maroon-500/50 focus:shadow-[0_0_0_4px_rgb(176_42_62/0.08)]"
                   />
                 </motion.div>
@@ -383,7 +383,7 @@ export function ResumeTool({ openId }: { openId?: string }) {
                   value={changes}
                   onChange={(e) => setChanges(e.target.value)}
                   rows={3}
-                  maxLength={1000}
+                  maxLength={60000}
                   placeholder="e.g. Make it more backend-focused · shorten the summary · add my GATE score 650"
                   className="w-full resize-none rounded-2xl border border-maroon-900/12 bg-white/85 px-3.5 py-2.5 text-[13.5px] outline-none focus:border-maroon-500/50"
                 />

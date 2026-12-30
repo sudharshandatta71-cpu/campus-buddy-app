@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { AnimatePresence, motion } from "motion/react";
-import { LayoutDashboard, LogOut, Menu, Search, UserRound, X } from "lucide-react";
+import { LayoutDashboard, LogOut, Menu, Search, TrendingUp, UserRound, X } from "lucide-react";
 import { Logo } from "@/components/brand/logo";
 import { Aurora } from "@/components/fx/aurora";
 import { FEATURES, FEATURE_GROUPS } from "@/components/app/features";
@@ -19,10 +19,11 @@ export type ShellUser = { name: string; email: string; avatarUrl: string | null;
 type NavItem = { href: string; title: string; icon: typeof LayoutDashboard };
 const NAV: NavItem[] = [
   { href: "/dashboard", title: "Dashboard", icon: LayoutDashboard },
+  { href: "/performance", title: "Performance", icon: TrendingUp },
   ...FEATURES.map((f) => ({ href: f.href, title: f.title, icon: f.icon })),
 ];
 const NAV_SECTIONS: { label: string; items: NavItem[] }[] = [
-  { label: "Home", items: [NAV[0]] },
+  { label: "Home", items: [NAV[0], NAV[1]] },
   ...FEATURE_GROUPS.map((g) => ({
     label: g,
     items: FEATURES.filter((f) => f.group === g).map((f) => ({ href: f.href, title: f.title, icon: f.icon })),

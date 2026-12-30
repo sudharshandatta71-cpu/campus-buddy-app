@@ -1,4 +1,5 @@
 import { getApiUserId } from "@/lib/auth";
+import { createTTLCache } from "@/lib/cache";
 
 export type Listing = {
   id: string;
@@ -8,10 +9,12 @@ export type Listing = {
   level: string;
   posted: string;
   url: string;
-  source: "The Muse" | "Jobicy" | "Adzuna";
+  source: "The Muse" | "Jobicy" | "Remotive" | "Arbeitnow" | "Adzuna";
   salary?: string;
   tags: string[];
 };
+
+const jobsCache = createTTLCache<{ listings: Listing[]; adzuna: boolean }>(200);
 
 const UA = { "User-Agent": "CampusBuddy/1.0 (student job search)" };
 
@@ -200,7 +203,67 @@ async function adzuna(q: string, type: string, location: string): Promise<Listin
   }
 }
 
-/** Live private-sector listings aggregated from free job APIs. */
+async function remotive(q: string): Promise<Listing[]> {
+  try {
+    const res = await fetch(`https://remotive.com/api/remote-jobs?search=${encodeURIComponent(q)}&limit=25`, {
+      headers: UA,
+      signal: AbortSignal.timeout(8000),
+      next: { revalidate: 1800 },
+    });
+    if (!res.ok) return [];
+    type R = { id: number; url: string; title: string; company_name: string; candidate_required_location?: string; job_type?: string; publication_date: string; salary?: string; category?: string };
+    return (((await res.json()).jobs ?? []) as R[]).map((j) => ({
+      id: `remotive-${j.id}`,
+      title: j.title,
+      company: j.company_name,
+      location: j.candidate_required_location ? `Remote · ${j.candidate_required_location}` : "Remote",
+      level: (j.job_type ?? "").replace(/_/g, " "),
+      posted: j.publication_date,
+      url: j.url,
+      source: "Remotive" as const,
+      salary: j.salary || undefined,
+      tags: j.category ? [j.category] : [],
+    }));
+  } catch {
+    return [];
+  }
+}
+
+async function arbeitnow(q: string): Promise<Listing[]> {
+  try {
+    const res = await fetch("https://www.arbeitnow.com/api/job-board-api", {
+      headers: UA,
+      signal: AbortSignal.timeout(8000),
+      next: { revalidate: 1800 },
+    });
+    if (!res.ok) return [];
+    type A = { slug: string; company_name: string; title: string; remote?: boolean; url: string; tags?: string[]; job_types?: string[]; location?: string; created_at: number };
+    const items = ((await res.json()).data ?? []) as A[];
+    return items
+      .map((j) => ({
+        score: relevance(`${j.title} ${(j.tags ?? []).join(" ")}`, q),
+        job: {
+          id: `arbeitnow-${j.slug}`,
+          title: j.title,
+          company: j.company_name,
+          location: j.remote ? `Remote${j.location ? ` · ${j.location}` : ""}` : j.location || "—",
+          level: (j.job_types ?? []).join(", "),
+          posted: new Date(j.created_at * 1000).toISOString(),
+          url: j.url,
+          source: "Arbeitnow" as const,
+          tags: (j.tags ?? []).slice(0, 3),
+        },
+      }))
+      .filter((x) => x.score > 0)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 25)
+      .map((x) => x.job);
+  } catch {
+    return [];
+  }
+}
+
+/** Live private-sector listings aggregated from free job APIs (cached 10 minutes). */
 export async function GET(request: Request) {
   if (!(await getApiUserId())) return Response.json({ error: "Please sign in." }, { status: 401 });
   const p = new URL(request.url).searchParams;
@@ -210,17 +273,28 @@ export async function GET(request: Request) {
   const exp = (p.get("exp") ?? "").slice(0, 20);
   if (!q) return Response.json({ listings: [] });
 
-  const [a, m, j] = await Promise.all([
-    adzuna(q, type, location),
-    muse(q, type, location, exp),
-    location.toLowerCase() === "remote" || type === "job" ? jobicy(q) : Promise.resolve([]),
-  ]);
-  const seen = new Set<string>();
-  const listings = [...a, ...m, ...j].filter((l) => {
-    const k = `${l.title}|${l.company}`.toLowerCase();
-    if (seen.has(k)) return false;
-    seen.add(k);
-    return true;
-  });
-  return Response.json({ listings: listings.slice(0, 80), adzuna: Boolean(process.env.ADZUNA_APP_ID) });
+  const cacheKey = `${q.toLowerCase()}|${type}|${location.toLowerCase()}|${exp}`;
+  const payload = await jobsCache.getOrLoad(
+    cacheKey,
+    10 * 60_000,
+    async () => {
+      const [a, m, j, rem, arb] = await Promise.all([
+        adzuna(q, type, location),
+        muse(q, type, location, exp),
+        location.toLowerCase() === "remote" || type === "job" ? jobicy(q) : Promise.resolve([]),
+        remotive(type === "internship" ? `${q} intern` : q),
+        arbeitnow(q),
+      ]);
+      const seen = new Set<string>();
+      const listings = [...a, ...rem, ...j, ...arb, ...m].filter((l) => {
+        const k = `${l.title}|${l.company}`.toLowerCase();
+        if (seen.has(k)) return false;
+        seen.add(k);
+        return true;
+      });
+      return { listings: listings.slice(0, 80), adzuna: Boolean(process.env.ADZUNA_APP_ID) };
+    },
+    (v) => v.listings.length > 0,
+  );
+  return Response.json(payload);
 }

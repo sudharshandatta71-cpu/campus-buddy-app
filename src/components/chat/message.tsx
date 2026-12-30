@@ -2,7 +2,7 @@
 
 import { memo, useState } from "react";
 import { motion } from "motion/react";
-import { BookOpen, Check, CircleAlert, Copy, Download, FileText, Info, RotateCcw, ShieldAlert, StepForward } from "lucide-react";
+import { BookOpen, Check, CircleAlert, Copy, Download, FileText, Info, Pencil, RotateCcw, ShieldAlert, StepForward, Trash2, X } from "lucide-react";
 import type { StreamSource } from "@/lib/ai/protocol";
 import { LogoMark } from "@/components/brand/logo";
 import { Markdown } from "@/components/chat/markdown";
@@ -98,15 +98,23 @@ export const Message = memo(function Message({
   options,
   onRegenerate,
   onContinue,
+  onEdit,
+  onDelete,
+  disabled,
 }: {
   message: ChatMessage;
   isLast: boolean;
   options: MessageOptions;
   onRegenerate: () => void;
   onContinue: () => void;
+  onEdit?: (id: string, content: string, rerun?: boolean) => void;
+  onDelete?: (id: string) => void;
+  disabled?: boolean;
 }) {
   const [copied, setCopied] = useState(false);
   const [expanded, setExpanded] = useState(false);
+  const [editing, setEditing] = useState(false);
+  const [draft, setDraft] = useState("");
 
   if (message.role === "user") {
     const isCode = options.userVariant === "code";
@@ -116,7 +124,7 @@ export const Message = memo(function Message({
         initial={{ opacity: 0, y: 16, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ type: "spring", stiffness: 380, damping: 30 }}
-        className="flex flex-col items-end gap-1.5"
+        className="group flex flex-col items-end gap-1.5"
       >
         {message.attachments?.map((a, i) => (
           <span
@@ -132,30 +140,85 @@ export const Message = memo(function Message({
             {message.meta.language}
           </span>
         )}
-        <div
-          className={cn(
-            "relative max-w-[88%] overflow-hidden rounded-[22px] rounded-br-md px-4.5 py-3 text-white shadow-[0_10px_28px_-12px_rgb(122_21_38/0.7)]",
-            "bg-[linear-gradient(135deg,var(--color-maroon-500),var(--color-maroon-700)_60%,var(--color-maroon-800))]",
-          )}
-        >
+        {editing ? (
+          <div className="w-full max-w-[88%] rounded-[22px] border border-maroon-500/35 bg-white p-3 shadow-soft">
+            <textarea
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              rows={Math.min(12, Math.max(3, draft.split("\n").length + 1))}
+              autoFocus
+              className={cn(
+                "scroll-thin w-full resize-y rounded-xl border border-maroon-900/12 bg-beige-50/60 p-3 text-ink-900 outline-none focus:border-maroon-500/50",
+                isCode ? "font-mono text-[12.5px]" : "text-[14.5px]",
+              )}
+            />
+            <div className="mt-2 flex items-center justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditing(false)}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-maroon-900/12 bg-white px-3 py-1.5 text-[12px] font-semibold text-ink-600 hover:bg-maroon-900/5"
+              >
+                <X className="size-3.5" /> Cancel
+              </button>
+              <button
+                type="button"
+                disabled={!draft.trim()}
+                onClick={() => {
+                  onEdit?.(message.id, draft, true);
+                  setEditing(false);
+                }}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-xl bg-gradient-to-br from-maroon-500 to-maroon-800 px-3.5 py-1.5 text-[12px] font-bold text-white disabled:opacity-40"
+              >
+                <Check className="size-3.5" /> Save &amp; resend
+              </button>
+            </div>
+          </div>
+        ) : (
           <div
             className={cn(
-              "whitespace-pre-wrap",
-              isCode ? "font-mono text-[12.5px] leading-relaxed" : "text-[15px] leading-relaxed",
-              long && !expanded && "max-h-72 overflow-hidden [mask-image:linear-gradient(black_70%,transparent)]",
+              "relative max-w-[88%] overflow-hidden rounded-[22px] rounded-br-md px-4.5 py-3 text-white shadow-[0_10px_28px_-12px_rgb(122_21_38/0.7)]",
+              "bg-[linear-gradient(135deg,var(--color-maroon-500),var(--color-maroon-700)_60%,var(--color-maroon-800))]",
             )}
           >
-            {message.content}
-          </div>
-          {long && (
-            <button
-              onClick={() => setExpanded((e) => !e)}
-              className="mt-1.5 text-[12px] font-bold text-gold-300 underline-offset-2 hover:underline"
+            <div
+              className={cn(
+                "whitespace-pre-wrap",
+                isCode ? "font-mono text-[12.5px] leading-relaxed" : "text-[15px] leading-relaxed",
+                long && !expanded && "max-h-72 overflow-hidden [mask-image:linear-gradient(black_70%,transparent)]",
+              )}
             >
-              {expanded ? "Show less" : "Show all"}
-            </button>
-          )}
-        </div>
+              {message.content}
+            </div>
+            {long && (
+              <button
+                onClick={() => setExpanded((e) => !e)}
+                className="mt-1.5 text-[12px] font-bold text-gold-300 underline-offset-2 hover:underline"
+              >
+                {expanded ? "Show less" : "Show all"}
+              </button>
+            )}
+          </div>
+        )}
+        {!editing && !disabled && (onEdit || onDelete) && (
+          <div className="flex items-center gap-0.5 opacity-0 transition-opacity duration-200 group-hover:opacity-100 focus-within:opacity-100">
+            {onEdit && (
+              <ActionButton
+                onClick={() => {
+                  setDraft(message.content);
+                  setEditing(true);
+                }}
+                label="Edit message"
+              >
+                <Pencil className="size-3.5" /> Edit
+              </ActionButton>
+            )}
+            {onDelete && (
+              <ActionButton onClick={() => onDelete(message.id)} label="Delete message">
+                <Trash2 className="size-3.5" /> Delete
+              </ActionButton>
+            )}
+          </div>
+        )}
       </motion.div>
     );
   }
@@ -254,6 +317,11 @@ export const Message = memo(function Message({
             {isLast && (
               <ActionButton onClick={onRegenerate} label="Regenerate answer">
                 <RotateCcw className="size-3.5" /> Regenerate
+              </ActionButton>
+            )}
+            {!disabled && onDelete && (
+              <ActionButton onClick={() => onDelete(message.id)} label="Delete message">
+                <Trash2 className="size-3.5" /> Delete
               </ActionButton>
             )}
           </div>

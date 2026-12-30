@@ -9,7 +9,7 @@ export async function POST(request: Request) {
   if (auth instanceof Response) return auth;
 
   const body = await readJson<{ messages: unknown }>(request);
-  const messages = parseConversation(body?.messages, { maxChars: 6_000 });
+  const messages = parseConversation(body?.messages, { maxChars: 60_000 });
   if (typeof messages === "string") return jsonError(messages);
 
   return streamAI({ system: BUDDY_SYSTEM, messages, effort: "low", maxTokens: 4_000, signal: request.signal });

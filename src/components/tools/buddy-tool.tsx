@@ -25,7 +25,7 @@ export function BuddyTool({ openId }: { openId?: string }) {
       emptySubtitle="Tell me what's on your mind — a tough day, a setback, or a big goal. I'll listen, cheer you on and help you take the next small step."
       suggestions={SUGGESTIONS}
       placeholder="Talk to Buddy… (type or use the mic)"
-      maxChars={6000}
+      maxChars={60000}
       messageOptions={{ thinkingLabel: "Buddy is typing" }}
     />
   );

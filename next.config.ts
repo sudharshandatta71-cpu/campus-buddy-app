@@ -13,7 +13,7 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ["nodemailer"],
   experimental: {
     serverActions: {
-      bodySizeLimit: "2mb",
+      bodySizeLimit: "6mb",
     },
   },
 };

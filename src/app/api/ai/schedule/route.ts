@@ -14,7 +14,7 @@ export async function POST(request: Request) {
     effort: "medium",
     maxTokens: 60_000,
     build: (body) => {
-      const about = field(body, "about", 1500);
+      const about = field(body, "about", 60_000);
       if (!about) return { error: "Describe what the schedule is for." };
       const type = field(body, "type", 10) as PlanType;
       if (!(type in LIMITS)) return { error: "Choose daily, weekly, monthly or yearly." };
@@ -28,7 +28,7 @@ export async function POST(request: Request) {
         start ? `Start date: ${start} (label each period with real dates; set "date" to the period's start date as YYYY-MM-DD).` : `No start date — use "Day 1", "Week 1", etc. and leave "date" empty.`,
         `Available study time: ${field(body, "hours", 10) || "6"} hours per day.`,
         field(body, "wake", 20) ? `Day runs from ${field(body, "wake", 20)} to ${field(body, "sleep", 20)}.` : "",
-        field(body, "notes", 1000) ? `Preferences / constraints: ${field(body, "notes", 1000)}` : "",
+        field(body, "notes", 60_000) ? `Preferences / constraints: ${field(body, "notes", 60_000)}` : "",
       ]
         .filter(Boolean)
         .join("\n");

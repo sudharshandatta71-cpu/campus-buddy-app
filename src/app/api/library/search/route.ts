@@ -1,5 +1,8 @@
 import { getApiUserId } from "@/lib/auth";
+import { createTTLCache } from "@/lib/cache";
 import { BTECH_SCOPE } from "@/lib/library/catalog";
+
+const libraryCache = createTTLCache<{ total: number; page: number; books: Book[] }>(250);
 
 export type Book = {
   key: string;
@@ -39,35 +42,42 @@ export async function GET(request: Request) {
   if (sort === "editions") params.set("sort", "editions");
 
   try {
-    const res = await fetch(`https://openlibrary.org/search.json?${params}`, { headers: UA, signal: AbortSignal.timeout(12_000), next: { revalidate: 3600 } });
-    if (!res.ok) return Response.json({ error: "The library is busy — please try again." }, { status: 502 });
-    type Doc = {
-      key: string;
-      title: string;
-      author_name?: string[];
-      first_publish_year?: number;
-      cover_i?: number;
-      ebook_access?: Book["access"];
-      ia?: string[];
-      edition_count?: number;
-      number_of_pages_median?: number;
-      subject?: string[];
-    };
-    const data = (await res.json()) as { numFound: number; docs: Doc[] };
-    const books: Book[] = data.docs.map((d) => ({
-      key: d.key,
-      title: d.title,
-      authors: (d.author_name ?? []).slice(0, 3),
-      year: d.first_publish_year,
-      cover: d.cover_i,
-      access: d.ebook_access ?? "no_ebook",
-      ia: d.ia?.[0],
-      editions: d.edition_count ?? 1,
-      pages: d.number_of_pages_median,
-      subjects: (d.subject ?? []).slice(0, 4),
-    }));
-    return Response.json({ total: data.numFound, page, books });
-  } catch {
+    const cacheKey = params.toString();
+    const payload = await libraryCache.getOrLoad(cacheKey, 3600_000, async () => {
+      const res = await fetch(`https://openlibrary.org/search.json?${params}`, { headers: UA, signal: AbortSignal.timeout(12_000), next: { revalidate: 3600 } });
+      if (!res.ok) throw new Error("BUSY");
+      type Doc = {
+        key: string;
+        title: string;
+        author_name?: string[];
+        first_publish_year?: number;
+        cover_i?: number;
+        ebook_access?: Book["access"];
+        ia?: string[];
+        edition_count?: number;
+        number_of_pages_median?: number;
+        subject?: string[];
+      };
+      const data = (await res.json()) as { numFound: number; docs: Doc[] };
+      const books: Book[] = data.docs.map((d) => ({
+        key: d.key,
+        title: d.title,
+        authors: (d.author_name ?? []).slice(0, 3),
+        year: d.first_publish_year,
+        cover: d.cover_i,
+        access: d.ebook_access ?? "no_ebook",
+        ia: d.ia?.[0],
+        editions: d.edition_count ?? 1,
+        pages: d.number_of_pages_median,
+        subjects: (d.subject ?? []).slice(0, 4),
+      }));
+      return { total: data.numFound, page, books };
+    });
+    return Response.json(payload);
+  } catch (e) {
+    if (e instanceof Error && e.message === "BUSY") {
+      return Response.json({ error: "The library is busy — please try again." }, { status: 502 });
+    }
     return Response.json({ error: "The library is unreachable right now — please try again." }, { status: 504 });
   }
 }
